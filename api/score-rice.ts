@@ -48,6 +48,56 @@ function getClientIp(req: VercelRequest): string {
   return 'unknown'
 }
 
+// --- Rate limit global (suma de todas las IPs en la instancia) ---
+// Tope agregado para ~10 usuarios concurrentes. Best-effort per-instance,
+// igual que el per-IP. Para tope global real entre instancias → Upstash KV.
+const MAX_GLOBAL_PER_MIN = 60
+let globalWindow: WindowEntry = { count: 0, windowStart: Date.now() }
+
+function checkGlobalRateLimit(): { allowed: boolean; retryAfterSec: number } {
+  const now = Date.now()
+  if (now - globalWindow.windowStart >= WINDOW_MS) {
+    globalWindow = { count: 1, windowStart: now }
+    return { allowed: true, retryAfterSec: 0 }
+  }
+  globalWindow.count++
+  if (globalWindow.count > MAX_GLOBAL_PER_MIN) {
+    return { allowed: false, retryAfterSec: Math.ceil((globalWindow.windowStart + WINDOW_MS - now) / 1000) }
+  }
+  return { allowed: true, retryAfterSec: 0 }
+}
+
+// --- Verificación de origen (same-origin) ---
+// El fetch del frontend siempre manda Origin en un POST same-origin.
+// Esto bloquea llamadas directas (curl/scripts/otros sitios) que no
+// provengan de la propia app — defensa en profundidad sobre el Basic Auth.
+function isAllowedOrigin(req: VercelRequest): boolean {
+  const host = req.headers.host
+  if (!host) return false
+
+  const origin = req.headers.origin
+  if (origin) {
+    try {
+      return new URL(origin).host === host
+    } catch {
+      return false
+    }
+  }
+
+  // Sin Origin, caer al Referer como respaldo.
+  const referer = req.headers.referer
+  if (referer) {
+    try {
+      return new URL(referer).host === host
+    } catch {
+      return false
+    }
+  }
+
+  // Ni Origin ni Referer → no proviene de un navegador navegando la app.
+  return false
+}
+
 const SYSTEM_PROMPT = `Eres un estratega de producto riguroso que evalúa ideas de features usando el framework de priorización RICE.
 
 RICE descompone el valor esperado de una feature en cuatro componentes:
@@ -148,12 +198,24 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return send(res, 413, { ok: false, error: 'Request body too large.' })
   }
 
+  // Solo aceptar llamadas que provengan de la propia app
+  if (!isAllowedOrigin(req)) {
+    return send(res, 403, { ok: false, error: 'Origen no permitido.' })
+  }
+
   // Rate limiting por IP
   const ip = getClientIp(req)
   const { allowed, retryAfterSec } = checkRateLimit(ip)
   if (!allowed) {
     res.setHeader('Retry-After', String(retryAfterSec))
     return send(res, 429, { ok: false, error: `Demasiadas solicitudes. Intenta de nuevo en ${retryAfterSec}s.` })
+  }
+
+  // Rate limiting global (tope agregado del servicio)
+  const globalLimit = checkGlobalRateLimit()
+  if (!globalLimit.allowed) {
+    res.setHeader('Retry-After', String(globalLimit.retryAfterSec))
+    return send(res, 429, { ok: false, error: 'El servicio está recibiendo muchas solicitudes. Intenta en un momento.' })
   }
 
   const apiKey = process.env.GEMINI_API_KEY?.replace(/^﻿/, '').trim()
