@@ -1,9 +1,8 @@
-import Anthropic from '@anthropic-ai/sdk'
+import { GoogleGenAI, Type } from '@google/genai'
 
-export const config = { runtime: 'edge' }
+export const config = { runtime: 'nodejs' }
 
-const MODEL = 'claude-sonnet-4-6'
-const MAX_TOKENS = 2000
+const MODEL = 'gemini-2.0-flash'
 
 const SYSTEM_PROMPT = `You are a rigorous product strategist who scores feature ideas using the RICE prioritization framework.
 
@@ -25,7 +24,7 @@ RICE breaks a feature's expected value into four components:
 
 3. CONFIDENCE — How sure are you in the Reach and Impact estimates?
    - A percentage from 0 to 100 (e.g. 80 means 80% confident).
-   - 100% confidence is essentially never warranted. 50–80% is typical for well-described features.
+   - 100% confidence is essentially never warranted. 50-80% is typical for well-described features.
    - Lower the confidence when the description is vague, when assumptions stack, or when the feature depends on user behavior change.
 
 4. EFFORT — How much work will this take, in person-months?
@@ -34,70 +33,58 @@ RICE breaks a feature's expected value into four components:
    - For unclear scope, pick the upper end of a reasonable range and note it in the reasoning.
 
 SCORE FORMULA:
-   score = (reach × impact × (confidence / 100)) / effort
+   score = (reach * impact * (confidence / 100)) / effort
 
 OUTPUT REQUIREMENTS:
-- Provide a short, specific 1–2 sentence reasoning for each of reach, impact, confidence, and effort. The reasoning must justify the number you chose, not restate the framework.
+- Provide a short, specific 1-2 sentence reasoning for each of reach, impact, confidence, and effort. The reasoning must justify the number you chose, not restate the framework.
 - Compute "score" yourself using the formula above and round to 2 decimal places.
-- Provide a "summary": 1–2 sentences giving the executive takeaway — is this worth doing, and why.
+- Provide a "summary": 1-2 sentences giving the executive takeaway — is this worth doing, and why.
 - Always respect the discrete impact set {0.25, 0.5, 1, 2, 3} and the effort minimum of 0.5.
 - Respond ONLY via the structured JSON schema provided. No prose outside the schema.`
 
-const RICE_SCHEMA = {
-  type: 'object',
+const RICE_RESPONSE_SCHEMA = {
+  type: Type.OBJECT,
   properties: {
     reach: {
-      type: 'object',
+      type: Type.OBJECT,
       properties: {
-        value: { type: 'number' },
-        reasoning: { type: 'string' },
+        value: { type: Type.NUMBER },
+        reasoning: { type: Type.STRING },
       },
       required: ['value', 'reasoning'],
-      additionalProperties: false,
     },
     impact: {
-      type: 'object',
+      type: Type.OBJECT,
       properties: {
         value: {
-          type: 'number',
-          enum: [0.25, 0.5, 1, 2, 3],
+          type: Type.NUMBER,
+          enum: ['0.25', '0.5', '1', '2', '3'],
         },
-        reasoning: { type: 'string' },
+        reasoning: { type: Type.STRING },
       },
       required: ['value', 'reasoning'],
-      additionalProperties: false,
     },
     confidence: {
-      type: 'object',
+      type: Type.OBJECT,
       properties: {
-        value: {
-          type: 'number',
-          minimum: 0,
-          maximum: 100,
-        },
-        reasoning: { type: 'string' },
+        value: { type: Type.NUMBER },
+        reasoning: { type: Type.STRING },
       },
       required: ['value', 'reasoning'],
-      additionalProperties: false,
     },
     effort: {
-      type: 'object',
+      type: Type.OBJECT,
       properties: {
-        value: {
-          type: 'number',
-          minimum: 0.5,
-        },
-        reasoning: { type: 'string' },
+        value: { type: Type.NUMBER },
+        reasoning: { type: Type.STRING },
       },
       required: ['value', 'reasoning'],
-      additionalProperties: false,
     },
-    score: { type: 'number' },
-    summary: { type: 'string' },
+    score: { type: Type.NUMBER },
+    summary: { type: Type.STRING },
   },
   required: ['reach', 'impact', 'confidence', 'effort', 'score', 'summary'],
-  additionalProperties: false,
-} as const
+}
 
 function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -111,11 +98,11 @@ export default async function handler(req: Request): Promise<Response> {
     return jsonResponse(405, { ok: false, error: 'Method not allowed. Use POST.' })
   }
 
-  const apiKey = process.env.ANTHROPIC_API_KEY
+  const apiKey = process.env.GEMINI_API_KEY
   if (!apiKey) {
     return jsonResponse(401, {
       ok: false,
-      error: 'ANTHROPIC_API_KEY not configured on server',
+      error: 'GEMINI_API_KEY not configured on server',
     })
   }
 
@@ -142,54 +129,35 @@ export default async function handler(req: Request): Promise<Response> {
     })
   }
 
-  const client = new Anthropic({ apiKey })
-
   try {
-    const message = await client.messages.parse({
+    const ai = new GoogleGenAI({ apiKey })
+    const response = await ai.models.generateContent({
       model: MODEL,
-      max_tokens: MAX_TOKENS,
-      system: [
-        {
-          type: 'text',
-          text: SYSTEM_PROMPT,
-          cache_control: { type: 'ephemeral' },
-        },
-      ],
-      output_config: {
-        format: {
-          type: 'json_schema',
-          schema: RICE_SCHEMA as unknown as { [key: string]: unknown },
-        },
+      contents: `Score this feature using the RICE framework:\n\n${trimmed}`,
+      config: {
+        systemInstruction: SYSTEM_PROMPT,
+        responseMimeType: 'application/json',
+        responseSchema: RICE_RESPONSE_SCHEMA,
+        maxOutputTokens: 2000,
       },
-      messages: [
-        {
-          role: 'user',
-          content: `Score this feature using the RICE framework:\n\n${trimmed}`,
-        },
-      ],
     })
 
-    let scores = message.parsed_output as unknown
+    const text = response.text
+    if (!text) {
+      return jsonResponse(500, {
+        ok: false,
+        error: 'Model returned empty response',
+      })
+    }
 
-    if (!scores) {
-      // Fallback: pull JSON from the first text block
-      const textBlock = message.content.find(
-        (b): b is Anthropic.TextBlock => b.type === 'text',
-      )
-      if (!textBlock) {
-        return jsonResponse(500, {
-          ok: false,
-          error: 'Model returned no parseable content',
-        })
-      }
-      try {
-        scores = JSON.parse(textBlock.text)
-      } catch {
-        return jsonResponse(500, {
-          ok: false,
-          error: 'Failed to parse model JSON output',
-        })
-      }
+    let scores: unknown
+    try {
+      scores = JSON.parse(text)
+    } catch {
+      return jsonResponse(500, {
+        ok: false,
+        error: 'Failed to parse model JSON output',
+      })
     }
 
     return jsonResponse(200, { ok: true, scores })
