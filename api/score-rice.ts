@@ -94,7 +94,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return send(res, 405, { ok: false, error: 'Method not allowed. Use POST.' })
   }
 
-  const apiKey = process.env.GEMINI_API_KEY
+  const apiKey = process.env.GEMINI_API_KEY?.replace(/^﻿/, '').trim()
   if (!apiKey) {
     return send(res, 401, { ok: false, error: 'GEMINI_API_KEY not configured on server' })
   }
