@@ -68,22 +68,23 @@ function App() {
               <div className="rounded-md bg-[var(--color-background)] border border-[var(--color-border)] p-3 space-y-2">
                 <div className="flex items-center gap-1.5">
                   <span className="flex h-5 w-5 items-center justify-center rounded bg-[var(--color-primary)] text-[10px] font-bold text-[var(--color-primary-foreground)]">R</span>
-                  <span className="text-xs font-semibold text-[var(--color-foreground)]">Alcance — usuarios/trimestre</span>
+                  <span className="text-xs font-semibold text-[var(--color-foreground)]">Alcance (Reach)</span>
                 </div>
-                <p className="text-[11px] text-[var(--color-muted-foreground)]">Cuántos usuarios usarán esta feature en los próximos 3 meses. No tiene máximo — depende del tamaño de tu producto.</p>
-                <div className="space-y-0.5 text-[10px]">
-                  {[
-                    ['< 1.000', 'Nicho / funcionalidad menor'],
-                    ['1.000 – 10.000', 'Audiencia pequeña'],
-                    ['10.000 – 100.000', 'Audiencia media'],
-                    ['> 100.000', 'Audiencia masiva'],
-                  ].map(([range, label]) => (
-                    <div key={range} className="flex justify-between gap-2 text-[var(--color-muted-foreground)]">
-                      <span className="font-mono font-medium text-[var(--color-foreground)]">{range}</span>
-                      <span>{label}</span>
-                    </div>
-                  ))}
+                <p className="text-[11px] text-[var(--color-muted-foreground)] leading-snug">
+                  Cuántos usuarios <strong className="text-[var(--color-foreground)]">ejecutarán esta acción concreta</strong> en el próximo trimestre — no quiénes se benefician, sino quiénes realmente la usan.
+                </p>
+                <div className="rounded bg-[var(--color-muted)] px-2.5 py-2 space-y-1">
+                  <p className="text-[10px] font-semibold text-[var(--color-foreground)]">Cómo calcularlo:</p>
+                  <p className="font-mono text-[11px] text-[var(--color-foreground)]">
+                    Reach = usuarios activos × % que usarán esto
+                  </p>
+                  <p className="text-[10px] text-[var(--color-muted-foreground)]">
+                    Ej: 50.000 MAU × 30% que se quejan del login = <strong className="text-[var(--color-foreground)]">15.000</strong>
+                  </p>
                 </div>
+                <p className="text-[10px] text-[var(--color-muted-foreground)] italic">
+                  El número varía según el tamaño de tu producto. Lo que importa es usar siempre la misma base para todas tus features.
+                </p>
               </div>
 
               {/* Impacto */}

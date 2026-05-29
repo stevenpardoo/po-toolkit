@@ -209,7 +209,7 @@ export function RiceResult({ feature, rank, totalFeatures, onUpdate, onDelete }:
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <SubField
             label="Alcance (R)"
-            description="Usuarios que usarán esto en el próximo trimestre"
+            description="Usuarios que ejecutarán esta acción en el trimestre · usuarios activos × % que la usarán"
             highlight={`${r.toLocaleString('es-CO')} usuarios`}
             value={r}
             reasoning={feature.scores.reach.reasoning}
