@@ -55,10 +55,7 @@ const RICE_RESPONSE_SCHEMA = {
     impact: {
       type: Type.OBJECT,
       properties: {
-        value: {
-          type: Type.NUMBER,
-          enum: ['0.25', '0.5', '1', '2', '3'],
-        },
+        value: { type: Type.NUMBER },
         reasoning: { type: Type.STRING },
       },
       required: ['value', 'reasoning'],
