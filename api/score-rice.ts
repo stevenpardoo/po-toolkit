@@ -1,6 +1,5 @@
+import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { GoogleGenAI, Type } from '@google/genai'
-
-export const config = { runtime: 'nodejs' }
 
 const MODEL = 'gemini-2.0-flash'
 
@@ -86,47 +85,28 @@ const RICE_RESPONSE_SCHEMA = {
   required: ['reach', 'impact', 'confidence', 'effort', 'score', 'summary'],
 }
 
-function jsonResponse(status: number, body: unknown): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'content-type': 'application/json; charset=utf-8' },
-  })
+function send(res: VercelResponse, status: number, body: unknown) {
+  res.status(status).json(body)
 }
 
-export default async function handler(req: Request): Promise<Response> {
+export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST') {
-    return jsonResponse(405, { ok: false, error: 'Method not allowed. Use POST.' })
+    return send(res, 405, { ok: false, error: 'Method not allowed. Use POST.' })
   }
 
   const apiKey = process.env.GEMINI_API_KEY
   if (!apiKey) {
-    return jsonResponse(401, {
-      ok: false,
-      error: 'GEMINI_API_KEY not configured on server',
-    })
+    return send(res, 401, { ok: false, error: 'GEMINI_API_KEY not configured on server' })
   }
 
-  let body: unknown
-  try {
-    body = await req.json()
-  } catch {
-    return jsonResponse(400, { ok: false, error: 'Invalid JSON body' })
-  }
-
-  const description = (body as { description?: unknown })?.description
+  const description = (req.body as { description?: unknown })?.description
   if (typeof description !== 'string') {
-    return jsonResponse(400, {
-      ok: false,
-      error: 'Field "description" must be a string',
-    })
+    return send(res, 400, { ok: false, error: 'Field "description" must be a string' })
   }
 
   const trimmed = description.trim()
   if (trimmed.length < 10 || trimmed.length > 5000) {
-    return jsonResponse(400, {
-      ok: false,
-      error: 'Description must be between 10 and 5000 characters',
-    })
+    return send(res, 400, { ok: false, error: 'Description must be between 10 and 5000 characters' })
   }
 
   try {
@@ -144,26 +124,19 @@ export default async function handler(req: Request): Promise<Response> {
 
     const text = response.text
     if (!text) {
-      return jsonResponse(500, {
-        ok: false,
-        error: 'Model returned empty response',
-      })
+      return send(res, 500, { ok: false, error: 'Model returned empty response' })
     }
 
     let scores: unknown
     try {
       scores = JSON.parse(text)
     } catch {
-      return jsonResponse(500, {
-        ok: false,
-        error: 'Failed to parse model JSON output',
-      })
+      return send(res, 500, { ok: false, error: 'Failed to parse model JSON output' })
     }
 
-    return jsonResponse(200, { ok: true, scores })
+    return send(res, 200, { ok: true, scores })
   } catch (err) {
-    const errorMessage =
-      err instanceof Error ? err.message : 'Unknown error scoring feature'
-    return jsonResponse(500, { ok: false, error: errorMessage })
+    const errorMessage = err instanceof Error ? err.message : 'Unknown error scoring feature'
+    return send(res, 500, { ok: false, error: errorMessage })
   }
 }
