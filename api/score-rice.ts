@@ -3,6 +3,51 @@ import { GoogleGenAI, Type } from '@google/genai'
 
 const MODEL = 'gemini-2.0-flash'
 
+// --- Rate limiting (in-memory, per-IP sliding window) ---
+// Best-effort for serverless: state lives per warm instance.
+// Upgrade to Upstash Redis before public launch (Fase 3).
+const WINDOW_MS = 60_000      // 1 minuto
+const MAX_CALLS_PER_IP = 10   // por minuto por IP
+const MAX_BODY_BYTES = 8_192  // 8 KB — description máx 5000 chars, el resto es overhead JSON
+
+interface WindowEntry {
+  count: number
+  windowStart: number
+}
+
+const ipWindows = new Map<string, WindowEntry>()
+
+function checkRateLimit(ip: string): { allowed: boolean; retryAfterSec: number } {
+  const now = Date.now()
+  const entry = ipWindows.get(ip)
+
+  if (!entry || now - entry.windowStart >= WINDOW_MS) {
+    ipWindows.set(ip, { count: 1, windowStart: now })
+    return { allowed: true, retryAfterSec: 0 }
+  }
+
+  entry.count++
+  if (entry.count > MAX_CALLS_PER_IP) {
+    return { allowed: false, retryAfterSec: Math.ceil((entry.windowStart + WINDOW_MS - now) / 1000) }
+  }
+
+  // Prune entradas viejas para evitar memory leak en instancias de larga vida
+  if (ipWindows.size > 500) {
+    for (const [key, val] of ipWindows) {
+      if (now - val.windowStart >= WINDOW_MS) ipWindows.delete(key)
+    }
+  }
+
+  return { allowed: true, retryAfterSec: 0 }
+}
+
+function getClientIp(req: VercelRequest): string {
+  const forwarded = req.headers['x-forwarded-for']
+  if (typeof forwarded === 'string') return forwarded.split(',')[0].trim()
+  if (Array.isArray(forwarded)) return forwarded[0].trim()
+  return 'unknown'
+}
+
 const SYSTEM_PROMPT = `Eres un estratega de producto riguroso que evalúa ideas de features usando el framework de priorización RICE.
 
 RICE descompone el valor esperado de una feature en cuatro componentes:
@@ -87,13 +132,33 @@ function send(res: VercelResponse, status: number, body: unknown) {
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  // OPTIONS preflight
+  if (req.method === 'OPTIONS') {
+    res.setHeader('Allow', 'POST, OPTIONS')
+    return res.status(204).end()
+  }
+
   if (req.method !== 'POST') {
     return send(res, 405, { ok: false, error: 'Method not allowed. Use POST.' })
   }
 
+  // Rechazar bodies demasiado grandes antes de leer el contenido
+  const contentLength = parseInt(req.headers['content-length'] ?? '0', 10)
+  if (contentLength > MAX_BODY_BYTES) {
+    return send(res, 413, { ok: false, error: 'Request body too large.' })
+  }
+
+  // Rate limiting por IP
+  const ip = getClientIp(req)
+  const { allowed, retryAfterSec } = checkRateLimit(ip)
+  if (!allowed) {
+    res.setHeader('Retry-After', String(retryAfterSec))
+    return send(res, 429, { ok: false, error: `Demasiadas solicitudes. Intenta de nuevo en ${retryAfterSec}s.` })
+  }
+
   const apiKey = process.env.GEMINI_API_KEY?.replace(/^﻿/, '').trim()
   if (!apiKey) {
-    return send(res, 401, { ok: false, error: 'GEMINI_API_KEY not configured on server' })
+    return send(res, 500, { ok: false, error: 'Configuración del servidor incompleta.' })
   }
 
   const description = (req.body as { description?: unknown })?.description
@@ -121,19 +186,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     const text = response.text
     if (!text) {
-      return send(res, 500, { ok: false, error: 'Model returned empty response' })
+      return send(res, 500, { ok: false, error: 'El modelo no devolvió respuesta.' })
     }
 
     let scores: unknown
     try {
       scores = JSON.parse(text)
     } catch {
-      return send(res, 500, { ok: false, error: 'Failed to parse model JSON output' })
+      return send(res, 500, { ok: false, error: 'Error procesando la respuesta del modelo.' })
     }
 
     return send(res, 200, { ok: true, scores })
   } catch (err) {
-    const errorMessage = err instanceof Error ? err.message : 'Unknown error scoring feature'
-    return send(res, 500, { ok: false, error: errorMessage })
+    // Log completo server-side, mensaje genérico al cliente
+    console.error('[score-rice] Gemini error:', err)
+    return send(res, 500, { ok: false, error: 'Error al consultar el modelo de IA. Intenta de nuevo.' })
   }
 }
