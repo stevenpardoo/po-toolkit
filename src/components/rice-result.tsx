@@ -19,6 +19,14 @@ export interface RiceResultProps {
 
 const IMPACT_OPTIONS = [0.25, 0.5, 1, 2, 3] as const
 
+const IMPACT_LABELS: Record<number, string> = {
+  0.25: 'Mínimo',
+  0.5: 'Bajo',
+  1: 'Medio',
+  2: 'Alto',
+  3: 'Masivo',
+}
+
 function computeScore(feature: RiceFeature): number | null {
   const r = feature.scores.reach.value
   const i = feature.scores.impact.value
@@ -32,10 +40,7 @@ function computeScore(feature: RiceFeature): number | null {
 
 function formatScore(score: number | null): string {
   if (score === null) return '—'
-  return score.toLocaleString('en-US', {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 2,
-  })
+  return Math.round(score).toLocaleString('es-CO')
 }
 
 function safeNumber(raw: string): number {
@@ -46,36 +51,25 @@ function safeNumber(raw: string): number {
 
 interface SubFieldProps {
   label: string
+  highlight: string
   value: number
   reasoning: string
   onChange: (n: number) => void
   step?: number
   min?: number
   max?: number
-  suffix?: string
 }
 
-function SubField({
-  label,
-  value,
-  reasoning,
-  onChange,
-  step,
-  min,
-  max,
-  suffix,
-}: SubFieldProps) {
+function SubField({ label, highlight, value, reasoning, onChange, step, min, max }: SubFieldProps) {
   return (
     <div className="space-y-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-background)] p-3">
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-semibold uppercase tracking-wide text-[var(--color-muted-foreground)]">
           {label}
         </span>
-        {suffix && (
-          <span className="text-xs text-[var(--color-muted-foreground)]">
-            {suffix}
-          </span>
-        )}
+        <span className="rounded bg-[var(--color-muted)] px-1.5 py-0.5 text-xs font-medium text-[var(--color-foreground)]">
+          {highlight}
+        </span>
       </div>
       <Input
         type="number"
@@ -101,11 +95,19 @@ interface ImpactFieldProps {
 }
 
 function ImpactField({ value, reasoning, onChange }: ImpactFieldProps) {
+  const label = IMPACT_LABELS[value] ?? ''
   return (
     <div className="space-y-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-background)] p-3">
-      <span className="text-xs font-semibold uppercase tracking-wide text-[var(--color-muted-foreground)]">
-        Impact
-      </span>
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-semibold uppercase tracking-wide text-[var(--color-muted-foreground)]">
+          Impacto
+        </span>
+        {label && (
+          <span className="rounded bg-[var(--color-muted)] px-1.5 py-0.5 text-xs font-medium text-[var(--color-foreground)]">
+            {label}
+          </span>
+        )}
+      </div>
       <select
         value={value}
         onChange={(e) => onChange(safeNumber(e.target.value))}
@@ -116,16 +118,7 @@ function ImpactField({ value, reasoning, onChange }: ImpactFieldProps) {
       >
         {IMPACT_OPTIONS.map((opt) => (
           <option key={opt} value={opt}>
-            {opt} —{' '}
-            {opt === 0.25
-              ? 'mínimo'
-              : opt === 0.5
-                ? 'bajo'
-                : opt === 1
-                  ? 'medio'
-                  : opt === 2
-                    ? 'alto'
-                    : 'masivo'}
+            {opt} — {IMPACT_LABELS[opt]}
           </option>
         ))}
       </select>
@@ -141,6 +134,9 @@ function ImpactField({ value, reasoning, onChange }: ImpactFieldProps) {
 export function RiceResult({ feature, onUpdate, onDelete }: RiceResultProps) {
   const title = (feature.description || feature.title || 'Sin título').slice(0, 80)
   const score = computeScore(feature)
+  const r = feature.scores.reach.value
+  const c = feature.scores.confidence.value
+  const e = feature.scores.effort.value
 
   return (
     <Card>
@@ -158,7 +154,7 @@ export function RiceResult({ feature, onUpdate, onDelete }: RiceResultProps) {
             <div className="flex flex-col items-end">
               <div className="flex items-center gap-1 text-xs text-[var(--color-muted-foreground)]">
                 <Target className="h-3.5 w-3.5" />
-                <span>RICE</span>
+                <span>Puntaje RICE</span>
               </div>
               <div className="text-3xl font-bold leading-tight tabular-nums">
                 {formatScore(score)}
@@ -174,17 +170,29 @@ export function RiceResult({ feature, onUpdate, onDelete }: RiceResultProps) {
             </Button>
           </div>
         </div>
+
+        {/* Fórmula RICE */}
+        <div className="mt-3 rounded-md bg-[var(--color-muted)] px-3 py-2 text-xs text-[var(--color-muted-foreground)]">
+          <span className="font-semibold text-[var(--color-foreground)]">Fórmula: </span>
+          <span className="font-mono">
+            ({r.toLocaleString('es-CO')} alcance × {feature.scores.impact.value} impacto × {c}% confianza) ÷ {e} esfuerzo
+          </span>
+          {score !== null && (
+            <span className="font-semibold text-[var(--color-foreground)]"> = {formatScore(score)}</span>
+          )}
+        </div>
       </CardHeader>
+
       <CardContent className="space-y-4">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <SubField
-            label="Reach"
-            value={feature.scores.reach.value}
+            label="Alcance (Reach)"
+            highlight={`${r.toLocaleString('es-CO')} usuarios/trim.`}
+            value={r}
             reasoning={feature.scores.reach.reasoning}
             onChange={(n) => onUpdate('reach', n)}
             min={0}
             step={1}
-            suffix="users/trim."
           />
           <ImpactField
             value={feature.scores.impact.value}
@@ -192,30 +200,30 @@ export function RiceResult({ feature, onUpdate, onDelete }: RiceResultProps) {
             onChange={(n) => onUpdate('impact', n)}
           />
           <SubField
-            label="Confidence"
-            value={feature.scores.confidence.value}
+            label="Confianza (Confidence)"
+            highlight={`${c}%`}
+            value={c}
             reasoning={feature.scores.confidence.reasoning}
             onChange={(n) => onUpdate('confidence', n)}
             min={0}
             max={100}
             step={5}
-            suffix="%"
           />
           <SubField
-            label="Effort"
-            value={feature.scores.effort.value}
+            label="Esfuerzo (Effort)"
+            highlight={`${e} persona${e === 1 ? '' : 's'}-mes`}
+            value={e}
             reasoning={feature.scores.effort.reasoning}
             onChange={(n) => onUpdate('effort', n)}
             min={0.5}
             step={0.5}
-            suffix="person-months"
           />
         </div>
 
         {feature.scores.summary && (
           <div className="rounded-lg bg-[var(--color-muted)] p-3">
             <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-[var(--color-muted-foreground)]">
-              Resumen IA
+              Conclusión IA
             </div>
             <p className="text-sm leading-relaxed text-[var(--color-muted-foreground)]">
               {feature.scores.summary}

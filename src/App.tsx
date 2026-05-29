@@ -1,4 +1,4 @@
-import { Download, Sparkles } from 'lucide-react'
+import { Download, Info, Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { FeatureInput } from '@/components/feature-input'
 import { RiceResult } from '@/components/rice-result'
@@ -30,6 +30,28 @@ function App() {
 
       <main className="flex-1 px-6 py-10">
         <div className="max-w-4xl mx-auto space-y-8">
+
+          {/* Fórmula RICE */}
+          <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-muted)] px-4 py-3">
+            <div className="flex items-start gap-2">
+              <Info className="mt-0.5 h-4 w-4 shrink-0 text-[var(--color-muted-foreground)]" />
+              <div className="space-y-1 text-sm">
+                <p className="font-semibold text-[var(--color-foreground)]">
+                  Fórmula RICE
+                </p>
+                <p className="font-mono text-[var(--color-muted-foreground)]">
+                  Puntaje = (Alcance × Impacto × Confianza%) ÷ Esfuerzo
+                </p>
+                <p className="text-xs text-[var(--color-muted-foreground)]">
+                  <strong>Alcance:</strong> usuarios impactados/trimestre ·{' '}
+                  <strong>Impacto:</strong> 0.25 – 3 (mínimo → masivo) ·{' '}
+                  <strong>Confianza:</strong> certeza en los estimados (0–100%) ·{' '}
+                  <strong>Esfuerzo:</strong> personas-mes
+                </p>
+              </div>
+            </div>
+          </div>
+
           <FeatureInput
             value={currentInput}
             onChange={setCurrentInput}

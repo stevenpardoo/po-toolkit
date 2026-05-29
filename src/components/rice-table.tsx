@@ -17,7 +17,7 @@ function computeScore(feature: RiceFeature): number | null {
 }
 
 function formatNumber(n: number, fractionDigits = 2): string {
-  return n.toLocaleString('en-US', {
+  return n.toLocaleString('es-CO', {
     minimumFractionDigits: 0,
     maximumFractionDigits: fractionDigits,
   })
@@ -25,7 +25,7 @@ function formatNumber(n: number, fractionDigits = 2): string {
 
 function formatScore(score: number | null): string {
   if (score === null) return '—'
-  return formatNumber(score, 2)
+  return Math.round(score).toLocaleString('es-CO')
 }
 
 export function RiceTable({ features }: RiceTableProps) {
@@ -58,11 +58,11 @@ export function RiceTable({ features }: RiceTableProps) {
             <tr className="border-b border-[var(--color-border)] bg-[var(--color-muted)] text-left text-xs uppercase tracking-wide text-[var(--color-muted-foreground)]">
               <th className="px-4 py-3 font-semibold">#</th>
               <th className="px-4 py-3 font-semibold">Feature</th>
-              <th className="px-4 py-3 text-right font-semibold">Reach</th>
-              <th className="px-4 py-3 text-right font-semibold">Impact</th>
-              <th className="px-4 py-3 text-right font-semibold">Confidence%</th>
-              <th className="px-4 py-3 text-right font-semibold">Effort</th>
-              <th className="px-4 py-3 text-right font-semibold">Score</th>
+              <th className="px-4 py-3 text-right font-semibold">Alcance</th>
+              <th className="px-4 py-3 text-right font-semibold">Impacto</th>
+              <th className="px-4 py-3 text-right font-semibold">Confianza %</th>
+              <th className="px-4 py-3 text-right font-semibold">Esfuerzo</th>
+              <th className="px-4 py-3 text-right font-semibold">Puntaje</th>
             </tr>
           </thead>
           <tbody>
