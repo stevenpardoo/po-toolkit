@@ -4,6 +4,14 @@ import { FeatureInput } from '@/components/feature-input'
 import { RiceResult } from '@/components/rice-result'
 import { RiceTable } from '@/components/rice-table'
 import { useRiceStore } from '@/hooks/use-rice-store'
+import type { RiceFeature } from '@/types/rice'
+
+function computeScore(f: RiceFeature): number {
+  const e = f.scores.effort.value
+  if (!e || e <= 0) return -Infinity
+  const raw = (f.scores.reach.value * f.scores.impact.value * (f.scores.confidence.value / 100)) / e
+  return Number.isFinite(raw) ? raw : -Infinity
+}
 
 function App() {
   const {
@@ -18,6 +26,10 @@ function App() {
     exportCsv,
   } = useRiceStore()
 
+  // Calcular ranking para pasarle a cada card
+  const sorted = [...features].sort((a, b) => computeScore(b) - computeScore(a))
+  const rankMap = Object.fromEntries(sorted.map((f, i) => [f.id, i + 1]))
+
   return (
     <div className="min-h-screen flex flex-col">
       <header className="border-b border-[var(--color-border)] px-6 py-4">
@@ -31,64 +43,116 @@ function App() {
       <main className="flex-1 px-6 py-10">
         <div className="max-w-4xl mx-auto space-y-8">
 
-          {/* Intro RICE */}
-          <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-muted)] px-4 py-4 space-y-3">
+          {/* Guía RICE */}
+          <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-muted)] px-5 py-4 space-y-4">
             <div className="flex items-start gap-2">
               <Info className="mt-0.5 h-4 w-4 shrink-0 text-[var(--color-muted-foreground)]" />
-              <div className="space-y-0.5">
-                <p className="text-sm font-semibold text-[var(--color-foreground)]">
-                  ¿Qué es RICE?
-                </p>
-                <p className="text-xs text-[var(--color-muted-foreground)]">
-                  Es un modelo de priorización que te ayuda a decidir qué features construir primero.
-                  Describes la feature en lenguaje natural y la IA estima los cuatro componentes.
-                  El puntaje no tiene tope — solo sirve para <strong>comparar features entre sí</strong>: mayor puntaje = mayor prioridad.
+              <div>
+                <p className="text-sm font-semibold text-[var(--color-foreground)]">¿Qué es RICE?</p>
+                <p className="mt-0.5 text-xs text-[var(--color-muted-foreground)]">
+                  Un modelo de priorización: describes la feature y la IA estima los cuatro componentes.
+                  El <strong>puntaje no es absoluto</strong> — solo tiene sentido comparando features entre sí dentro de tu mismo backlog.
+                  Una feature con el doble de puntaje genera el doble de valor esperado por unidad de esfuerzo.
                 </p>
               </div>
             </div>
 
-            <div className="font-mono text-center text-sm font-semibold text-[var(--color-foreground)]">
+            <div className="rounded-md bg-[var(--color-background)] border border-[var(--color-border)] px-4 py-2 text-center font-mono text-sm font-semibold text-[var(--color-foreground)]">
               Puntaje = (Alcance × Impacto × Confianza%) ÷ Esfuerzo
             </div>
 
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              {[
-                {
-                  letter: 'R',
-                  name: 'Alcance',
-                  desc: 'Usuarios que usarán esto en el próximo trimestre',
-                  range: 'Sin tope · número absoluto',
-                },
-                {
-                  letter: 'I',
-                  name: 'Impacto',
-                  desc: '¿Cuánto cambia la vida de cada usuario afectado?',
-                  range: 'Escala fija: 0.25 · 0.5 · 1 · 2 · 3',
-                },
-                {
-                  letter: 'C',
-                  name: 'Confianza',
-                  desc: '¿Qué tan seguros estás de tus estimados?',
-                  range: 'De 0% (hipótesis) a 100% (certeza)',
-                },
-                {
-                  letter: 'E',
-                  name: 'Esfuerzo',
-                  desc: 'Tiempo total de trabajo para construirlo',
-                  range: 'En personas-mes · mínimo 0.5',
-                },
-              ].map(({ letter, name, desc, range }) => (
-                <div key={letter} className="rounded-md bg-[var(--color-background)] border border-[var(--color-border)] p-2 space-y-1">
-                  <div className="flex items-center gap-1.5">
-                    <span className="flex h-5 w-5 items-center justify-center rounded bg-[var(--color-primary)] text-[10px] font-bold text-[var(--color-primary-foreground)]">
-                      {letter}
-                    </span>
-                    <span className="text-xs font-semibold text-[var(--color-foreground)]">{name}</span>
-                  </div>
-                  <p className="text-[11px] text-[var(--color-muted-foreground)] leading-snug">{desc}</p>
-                  <p className="text-[10px] text-[var(--color-muted-foreground)] opacity-70 font-mono">{range}</p>
+            {/* Escalas por componente */}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+
+              {/* Alcance */}
+              <div className="rounded-md bg-[var(--color-background)] border border-[var(--color-border)] p-3 space-y-2">
+                <div className="flex items-center gap-1.5">
+                  <span className="flex h-5 w-5 items-center justify-center rounded bg-[var(--color-primary)] text-[10px] font-bold text-[var(--color-primary-foreground)]">R</span>
+                  <span className="text-xs font-semibold text-[var(--color-foreground)]">Alcance — usuarios/trimestre</span>
                 </div>
-              ))}
+                <p className="text-[11px] text-[var(--color-muted-foreground)]">Cuántos usuarios usarán esta feature en los próximos 3 meses. No tiene máximo — depende del tamaño de tu producto.</p>
+                <div className="space-y-0.5 text-[10px]">
+                  {[
+                    ['< 1.000', 'Nicho / funcionalidad menor'],
+                    ['1.000 – 10.000', 'Audiencia pequeña'],
+                    ['10.000 – 100.000', 'Audiencia media'],
+                    ['> 100.000', 'Audiencia masiva'],
+                  ].map(([range, label]) => (
+                    <div key={range} className="flex justify-between gap-2 text-[var(--color-muted-foreground)]">
+                      <span className="font-mono font-medium text-[var(--color-foreground)]">{range}</span>
+                      <span>{label}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Impacto */}
+              <div className="rounded-md bg-[var(--color-background)] border border-[var(--color-border)] p-3 space-y-2">
+                <div className="flex items-center gap-1.5">
+                  <span className="flex h-5 w-5 items-center justify-center rounded bg-[var(--color-primary)] text-[10px] font-bold text-[var(--color-primary-foreground)]">I</span>
+                  <span className="text-xs font-semibold text-[var(--color-foreground)]">Impacto — escala fija</span>
+                </div>
+                <p className="text-[11px] text-[var(--color-muted-foreground)]">Cuánto mejora la experiencia de cada usuario afectado. Solo se pueden usar estos 5 valores.</p>
+                <div className="space-y-0.5 text-[10px]">
+                  {[
+                    ['0.25', 'Mínimo — detalle menor'],
+                    ['0.5', 'Bajo — pequeña mejora'],
+                    ['1', 'Medio — mejora notable  ← más común'],
+                    ['2', 'Alto — mejora sustancial'],
+                    ['3', 'Masivo — transformacional'],
+                  ].map(([val, label]) => (
+                    <div key={val} className="flex justify-between gap-2 text-[var(--color-muted-foreground)]">
+                      <span className="font-mono font-bold text-[var(--color-foreground)]">{val}</span>
+                      <span>{label}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Confianza */}
+              <div className="rounded-md bg-[var(--color-background)] border border-[var(--color-border)] p-3 space-y-2">
+                <div className="flex items-center gap-1.5">
+                  <span className="flex h-5 w-5 items-center justify-center rounded bg-[var(--color-primary)] text-[10px] font-bold text-[var(--color-primary-foreground)]">C</span>
+                  <span className="text-xs font-semibold text-[var(--color-foreground)]">Confianza — de 0% a 100%</span>
+                </div>
+                <p className="text-[11px] text-[var(--color-muted-foreground)]">Qué tan seguros estás de los estimados de alcance e impacto. 100% prácticamente nunca aplica.</p>
+                <div className="space-y-0.5 text-[10px]">
+                  {[
+                    ['< 30%', 'Hipótesis, sin datos'],
+                    ['30 – 60%', 'Indicios, datos parciales'],
+                    ['60 – 80%', 'Bien fundamentado  ← rango típico'],
+                    ['> 80%', 'Alta certeza'],
+                  ].map(([range, label]) => (
+                    <div key={range} className="flex justify-between gap-2 text-[var(--color-muted-foreground)]">
+                      <span className="font-mono font-medium text-[var(--color-foreground)]">{range}</span>
+                      <span>{label}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Esfuerzo */}
+              <div className="rounded-md bg-[var(--color-background)] border border-[var(--color-border)] p-3 space-y-2">
+                <div className="flex items-center gap-1.5">
+                  <span className="flex h-5 w-5 items-center justify-center rounded bg-[var(--color-primary)] text-[10px] font-bold text-[var(--color-primary-foreground)]">E</span>
+                  <span className="text-xs font-semibold text-[var(--color-foreground)]">Esfuerzo — personas-mes</span>
+                </div>
+                <p className="text-[11px] text-[var(--color-muted-foreground)]">Trabajo total para construir la feature (diseño + desarrollo + QA). Mínimo: 0.5.</p>
+                <div className="space-y-0.5 text-[10px]">
+                  {[
+                    ['0.5', '2 semanas (1 persona)'],
+                    ['1', '1 mes'],
+                    ['2 – 3', 'Un trimestre'],
+                    ['6+', 'Proyecto grande — considera dividir'],
+                  ].map(([val, label]) => (
+                    <div key={val} className="flex justify-between gap-2 text-[var(--color-muted-foreground)]">
+                      <span className="font-mono font-medium text-[var(--color-foreground)]">{val}</span>
+                      <span>{label}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
             </div>
           </div>
 
@@ -117,6 +181,8 @@ function App() {
                   <RiceResult
                     key={f.id}
                     feature={f}
+                    rank={rankMap[f.id]}
+                    totalFeatures={features.length}
                     onUpdate={(component, value) => updateFeature(f.id, component, value)}
                     onDelete={() => deleteFeature(f.id)}
                   />

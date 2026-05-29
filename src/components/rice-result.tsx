@@ -13,6 +13,8 @@ export type RiceComponentKey = 'reach' | 'impact' | 'confidence' | 'effort'
 
 export interface RiceResultProps {
   feature: RiceFeature
+  rank: number
+  totalFeatures: number
   onUpdate: (component: RiceComponentKey, value: number) => void
   onDelete: () => void
 }
@@ -142,7 +144,7 @@ function ImpactField({ value, reasoning, onChange }: ImpactFieldProps) {
   )
 }
 
-export function RiceResult({ feature, onUpdate, onDelete }: RiceResultProps) {
+export function RiceResult({ feature, rank, totalFeatures, onUpdate, onDelete }: RiceResultProps) {
   const title = (feature.description || feature.title || 'Sin título').slice(0, 80)
   const score = computeScore(feature)
   const r = feature.scores.reach.value
@@ -170,9 +172,15 @@ export function RiceResult({ feature, onUpdate, onDelete }: RiceResultProps) {
               <div className="text-3xl font-bold leading-tight tabular-nums">
                 {formatScore(score)}
               </div>
-              <p className="text-[10px] text-[var(--color-muted-foreground)]">
-                sin tope · mayor = más prioritario
-              </p>
+              {totalFeatures > 1 ? (
+                <p className="text-[10px] font-semibold text-[var(--color-muted-foreground)]">
+                  #{rank} de {totalFeatures} features
+                </p>
+              ) : (
+                <p className="text-[10px] text-[var(--color-muted-foreground)]">
+                  Agrega más features para comparar
+                </p>
+              )}
             </div>
             <Button
               variant="ghost"
