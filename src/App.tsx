@@ -1,8 +1,23 @@
-import { Sparkles } from 'lucide-react'
+import { Download, Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { FeatureInput } from '@/components/feature-input'
+import { RiceResult } from '@/components/rice-result'
+import { RiceTable } from '@/components/rice-table'
+import { useRiceStore } from '@/hooks/use-rice-store'
 
 function App() {
+  const {
+    features,
+    currentInput,
+    setCurrentInput,
+    isLoading,
+    error,
+    addFeature,
+    updateFeature,
+    deleteFeature,
+    exportCsv,
+  } = useRiceStore()
+
   return (
     <div className="min-h-screen flex flex-col">
       <header className="border-b border-[var(--color-border)] px-6 py-4">
@@ -13,29 +28,44 @@ function App() {
         </div>
       </header>
 
-      <main className="flex-1 px-6 py-16">
-        <div className="max-w-3xl mx-auto text-center space-y-6">
-          <h1 className="text-4xl md:text-5xl font-bold tracking-tight">
-            Tu backlog, priorizado por IA en{' '}
-            <span className="text-[var(--color-primary)]">30 segundos</span>
-          </h1>
-          <p className="text-lg text-[var(--color-muted-foreground)] max-w-xl mx-auto">
-            Pega la descripcion de tu feature, obten RICE, ICE, MoSCoW y Kano calculados con criterio.
-            Edita, compara y exporta.
-          </p>
+      <main className="flex-1 px-6 py-10">
+        <div className="max-w-4xl mx-auto space-y-8">
+          <FeatureInput
+            value={currentInput}
+            onChange={setCurrentInput}
+            onSubmit={addFeature}
+            isLoading={isLoading}
+            error={error}
+          />
 
-          <Card className="text-left mt-12">
-            <CardHeader>
-              <CardTitle>Fase 0 — Setup completo</CardTitle>
-              <CardDescription>
-                Vite + React + TypeScript + Tailwind v4 + shadcn base listos.
-                Siguiente: Edge Function de Claude API.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Button>Proximamente: Calcular RICE</Button>
-            </CardContent>
-          </Card>
+          {features.length > 0 ? (
+            <>
+              <div className="flex items-center justify-between">
+                <h2 className="text-lg font-semibold">
+                  Tus features evaluadas ({features.length})
+                </h2>
+                <Button variant="outline" onClick={exportCsv}>
+                  <Download className="h-4 w-4 mr-2" />
+                  Exportar CSV
+                </Button>
+              </div>
+
+              <div className="space-y-4">
+                {features.map((f) => (
+                  <RiceResult
+                    key={f.id}
+                    feature={f}
+                    onUpdate={(component, value) => updateFeature(f.id, component, value)}
+                    onDelete={() => deleteFeature(f.id)}
+                  />
+                ))}
+              </div>
+
+              <RiceTable features={features} />
+            </>
+          ) : (
+            <RiceTable features={[]} />
+          )}
         </div>
       </main>
 
